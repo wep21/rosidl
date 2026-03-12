@@ -68,7 +68,7 @@ def _rosidl_generator_cpp_aspect_impl(target, ctx):
         RosCcBindingsInfo(
             cc_info = cc_info,
             dynamic_libraries = depset(
-                direct = [dynamic_library],
+                direct = [dynamic_library] if dynamic_library else [],
                 transitive = [
                     dep[RosCBindingsInfo].dynamic_libraries
                     for dep in ctx.rule.attr.deps

@@ -181,31 +181,38 @@ def generate_compilation_information(ctx, name, hdrs, srcs, include_dirs = [], d
         includes = include_dirs,
     )
 
-    # We need a linking context so that consumers can link styaticlly if needed
-    linking_context, _ = cc_common.create_linking_context_from_compilation_outputs(
-        actions = ctx.actions,
-        feature_configuration = feature_configuration,
-        cc_toolchain = cc_toolchain,
-        compilation_outputs = compilation_outputs,
-        linking_contexts = [dep.linking_context for dep in deps],
-        name = name + "_link",
-        alwayslink = True,
-        disallow_dynamic_library = True,
-    )
+    # Header-only generators have no objects to archive on Darwin, so reuse the
+    # transitive link context instead of forcing an empty archive creation.
+    if srcs:
+        linking_context, _ = cc_common.create_linking_context_from_compilation_outputs(
+            actions = ctx.actions,
+            feature_configuration = feature_configuration,
+            cc_toolchain = cc_toolchain,
+            compilation_outputs = compilation_outputs,
+            linking_contexts = [dep.linking_context for dep in deps],
+            name = name + "_link",
+            alwayslink = True,
+            disallow_dynamic_library = True,
+        )
+    else:
+        linking_context = cc_common.merge_cc_infos(direct_cc_infos = deps).linking_context
 
     # Define how we want linking to be done. Specifically, we want a dynamic
     # library with a controlled name, so that it can be dl-opened.
-    linking_outputs = cc_common.link(
-        name = name,
-        actions = ctx.actions,
-        feature_configuration = feature_configuration,
-        cc_toolchain = cc_toolchain,
-        output_type = "dynamic_library",
-        compilation_outputs = compilation_outputs,
-        linking_contexts = [dep.linking_context for dep in deps],
-        link_deps_statically = link_deps_statically,  # avoid enormous per-message libs
-        user_link_flags = ["-undefined", "dynamic_lookup"],
-    )
+    dynamic_library = None
+    if srcs:
+        linking_outputs = cc_common.link(
+            name = name,
+            actions = ctx.actions,
+            feature_configuration = feature_configuration,
+            cc_toolchain = cc_toolchain,
+            output_type = "dynamic_library",
+            compilation_outputs = compilation_outputs,
+            linking_contexts = [dep.linking_context for dep in deps],
+            link_deps_statically = link_deps_statically,  # avoid enormous per-message libs
+            user_link_flags = ["-undefined", "dynamic_lookup"],
+        )
+        dynamic_library = linking_outputs.library_to_link.resolved_symlink_dynamic_library
 
     # Preparea CcInfo from the compilation and linking context.
     cc_info = CcInfo(
@@ -214,7 +221,7 @@ def generate_compilation_information(ctx, name, hdrs, srcs, include_dirs = [], d
     )
 
     # Return the CcInfo and the path to the resulting dynamic library.
-    return cc_info, linking_outputs.library_to_link.resolved_symlink_dynamic_library
+    return cc_info, dynamic_library
 
 def extract_dynamic_library_runfiles_for_provider(ctx, provider_list):
     transitive_dynamic_libraries_symlinks = {}
@@ -246,4 +253,3 @@ def extract_dynamic_library_runfiles_for_provider(ctx, provider_list):
             symlinks = transitive_dynamic_libraries_symlinks
         )
     )
-
