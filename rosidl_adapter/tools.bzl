@@ -250,6 +250,6 @@ def extract_dynamic_library_runfiles_for_provider(ctx, provider_list):
                     depset(transitive_dynamic_libraries),
                 ],
             ),
-            symlinks = transitive_dynamic_libraries_symlinks
-        )
+            symlinks = transitive_dynamic_libraries_symlinks,
+        ),
     )
